@@ -29,9 +29,11 @@ mcp = MCPServer(
 # Los clientes MCP usan estas pistas para decidir cuándo pedir confirmación.
 READS = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True)
+DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True)
 READ_ONLY = os.environ.get("SLACK_READ_ONLY", "").lower() in ("1", "true", "yes")
 # Con SLACK_READ_ONLY=1 las tools de escritura no se registran.
 write_tool = (lambda f: f) if READ_ONLY else mcp.tool(annotations=WRITES)
+destructive_tool = (lambda f: f) if READ_ONLY else mcp.tool(annotations=DESTRUCTIVE)
 
 CHANNEL_ID = re.compile(r"^[CGD][A-Z0-9]{6,}$")
 PERMALINK = re.compile(r"/archives/([A-Z0-9]+)/p(\d{10})(\d{6})")
@@ -42,11 +44,24 @@ _user_names: dict[str, str] = {}
 _workspace_url: str | None = None
 
 
+# Explicación de los errores de Slack más comunes al editar o borrar mensajes.
+ERROR_HINTS = {
+    "message_not_found": "no existe un mensaje con ese ts en esa conversación",
+    "cant_update_message": "solo puedes editar mensajes enviados con este token",
+    "cant_delete_message": "solo puedes borrar mensajes enviados con este token",
+    "edit_window_closed": "el workspace ya no permite editar ese mensaje",
+    "not_in_channel": "el token no es miembro de esa conversación",
+    "channel_not_found": "no existe la conversación o el token no tiene acceso",
+}
+
+
 def _call(method, **kwargs):
     try:
         return method(**kwargs)
     except SlackApiError as e:
-        raise ToolError(f"Slack respondió {e.response['error']}") from e
+        error = e.response["error"]
+        hint = f": {ERROR_HINTS[error]}" if error in ERROR_HINTS else ""
+        raise ToolError(f"Slack respondió {error}{hint}") from e
 
 
 def _resolve(destination: str) -> str:
@@ -93,6 +108,21 @@ def _target(destination: str | None, thread: str | None) -> tuple[str, str | Non
     if not destination:
         raise ToolError("Indica `destination`, o un permalink en `thread`.")
     return _resolve(destination), thread
+
+
+def _message_target(message: str, conversation: str | None) -> tuple[str, str]:
+    """(canal, ts) de un mensaje concreto. `message` acepta su permalink o su ts.
+
+    A diferencia de _target, con el permalink de una respuesta devuelve el ts de la respuesta,
+    no el del padre del hilo.
+    """
+    if m := PERMALINK.search(message):
+        return m.group(1), f"{m.group(2)}.{m.group(3)}"
+    if not SLACK_TS.match(message.strip()):
+        raise ToolError("`message` debe ser el permalink del mensaje o su ts.")
+    if not conversation:
+        raise ToolError("Con un ts en `message`, indica también `conversation`.")
+    return _resolve(conversation), message.strip()
 
 
 def _to_ts(value: str | None) -> str | None:
@@ -289,6 +319,33 @@ def send_message(
     )
     link = _call(slack.chat_getPermalink, channel=channel, message_ts=r["ts"])["permalink"]
     return {"channel": channel, "ts": r["ts"], "permalink": link}
+
+
+@write_tool
+def update_message(text: str, message: str, conversation: str | None = None) -> dict:
+    """Edita un mensaje ya publicado; reemplaza todo su texto (mrkdwn de Slack).
+
+    Solo funciona con mensajes enviados con este mismo token (los tuyos, o los del bot).
+    message: permalink del mensaje (también de una respuesta en un hilo) o su ts.
+    conversation: obligatoria si message es un ts; ID, '#canal' o correo (DM).
+    """
+    channel, ts = _message_target(message, conversation)
+    _call(slack.chat_update, channel=channel, ts=ts, text=text)
+    link = _call(slack.chat_getPermalink, channel=channel, message_ts=ts)["permalink"]
+    return {"channel": channel, "ts": ts, "permalink": link}
+
+
+@destructive_tool
+def delete_message(message: str, conversation: str | None = None) -> dict:
+    """Borra un mensaje ya publicado. No se puede deshacer.
+
+    Solo funciona con mensajes enviados con este mismo token (los tuyos, o los del bot).
+    message: permalink del mensaje (también de una respuesta en un hilo) o su ts.
+    conversation: obligatoria si message es un ts; ID, '#canal' o correo (DM).
+    """
+    channel, ts = _message_target(message, conversation)
+    _call(slack.chat_delete, channel=channel, ts=ts)
+    return {"channel": channel, "ts": ts, "deleted": True}
 
 
 @write_tool

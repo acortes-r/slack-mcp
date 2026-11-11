@@ -12,6 +12,8 @@ MCP propio para leer y escribir en Slack desde cualquier cliente MCP (Claude Cod
 | `search_messages(query, count?, sort?)` | Búsqueda con la sintaxis de Slack (`in:#canal from:@persona after:2026-11-01`). |
 | `get_user(user)` | Perfil de una persona por ID o correo. |
 | `send_message(text, destination?, thread?, unfurl_links?, unfurl_media?)` | Publica un mensaje (mrkdwn de Slack) y devuelve su permalink. Con `unfurl_links=false` / `unfurl_media=false` no muestra vistas previas de enlaces o multimedia. |
+| `update_message(text, message, conversation?)` | Reemplaza el texto de un mensaje ya publicado. |
+| `delete_message(message, conversation?)` | Borra un mensaje ya publicado. |
 | `upload_file(path, destination?, thread?, comment?, title?)` | Sube un archivo local, con un mensaje opcional. |
 
 Una conversación (`conversation`, `destination`) puede ser un ID (`C…`, `G…`, `D…`),
@@ -19,6 +21,12 @@ Una conversación (`conversation`, `destination`) puede ser un ID (`C…`, `G…
 el `ts` del mensaje padre o el permalink de cualquier mensaje del hilo; con permalink no hace
 falta indicar la conversación. Las fechas aceptan ISO (`2026-11-01`, `2026-11-01T09:00`, en
 hora local) o un `ts` de Slack.
+
+Un mensaje concreto (`message`, en `update_message` y `delete_message`) puede ser su permalink
+(también el de una respuesta en un hilo) o su `ts`; con `ts` hay que indicar `conversation`.
+Slack solo deja editar o borrar mensajes enviados con el mismo token: con un user token, los
+tuyos; con un bot token, los del bot. Si falla, el error dice por qué (`message_not_found`,
+`cant_update_message`, `cant_delete_message`, `not_in_channel`…).
 
 Los mensajes vuelven con autor por nombre, menciones resueltas (`@ana`), fecha local,
 permalink y, si aplica, número de respuestas, archivos y reacciones.
@@ -146,7 +154,8 @@ env = { SLACK_TOKEN = "xoxp-..." }
 ## Confirmación antes de escribir
 
 Las tools de lectura se marcan con `readOnlyHint` y las de escritura (`send_message`,
-`upload_file`) no; cada cliente decide con eso cuándo pedirte permiso, y no todos lo hacen.
+`update_message`, `upload_file`) no; `delete_message` además lleva `destructiveHint`. Cada
+cliente decide con eso cuándo pedirte permiso, y no todos lo hacen.
 Si tu cliente ejecuta las tools sin preguntar, o solo quieres leer, arranca el servidor con
 `SLACK_READ_ONLY=1`: las tools de escritura ni siquiera se registran.
 
