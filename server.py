@@ -264,14 +264,29 @@ def get_user(user: str) -> dict:
 
 
 @write_tool
-def send_message(text: str, destination: str | None = None, thread: str | None = None) -> dict:
+def send_message(
+    text: str,
+    destination: str | None = None,
+    thread: str | None = None,
+    unfurl_links: bool = True,
+    unfurl_media: bool = True,
+) -> dict:
     """Envía un mensaje a Slack (acepta mrkdwn de Slack: *negrita*, _cursiva_, `código`, <url|texto>).
 
     destination: ID de canal, '#nombre' o correo de una persona (DM).
     thread: ts del mensaje padre, o su permalink (en ese caso destination se puede omitir).
+    unfurl_links / unfurl_media: en false, Slack no muestra la vista previa de los enlaces o
+    del contenido multimedia; los enlaces mrkdwn siguen funcionando.
     """
     channel, thread_ts = _target(destination, thread)
-    r = _call(slack.chat_postMessage, channel=channel, text=text, thread_ts=thread_ts)
+    r = _call(
+        slack.chat_postMessage,
+        channel=channel,
+        text=text,
+        thread_ts=thread_ts,
+        unfurl_links=unfurl_links,
+        unfurl_media=unfurl_media,
+    )
     link = _call(slack.chat_getPermalink, channel=channel, message_ts=r["ts"])["permalink"]
     return {"channel": channel, "ts": r["ts"], "permalink": link}
 

@@ -11,7 +11,7 @@ MCP propio para leer y escribir en Slack desde cualquier cliente MCP (Claude Cod
 | `read_thread(thread, conversation?, limit?)` | Un hilo completo, a partir del permalink de cualquiera de sus mensajes. |
 | `search_messages(query, count?, sort?)` | Búsqueda con la sintaxis de Slack (`in:#canal from:@persona after:2026-11-01`). |
 | `get_user(user)` | Perfil de una persona por ID o correo. |
-| `send_message(text, destination?, thread?)` | Publica un mensaje (mrkdwn de Slack) y devuelve su permalink. |
+| `send_message(text, destination?, thread?, unfurl_links?, unfurl_media?)` | Publica un mensaje (mrkdwn de Slack) y devuelve su permalink. Con `unfurl_links=false` / `unfurl_media=false` no muestra vistas previas de enlaces o multimedia. |
 | `upload_file(path, destination?, thread?, comment?, title?)` | Sube un archivo local, con un mensaje opcional. |
 
 Una conversación (`conversation`, `destination`) puede ser un ID (`C…`, `G…`, `D…`),
